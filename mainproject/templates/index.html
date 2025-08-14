@@ -1,0 +1,258 @@
+﻿<!doctype html>
+{% load static %}
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>My Todo List</title>
+  <link rel="stylesheet" href="{% static 'style.css' %}" >
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+</head>
+<body>
+  <main class="app" role="application" aria-label="Soft todo app">
+    <header class="header">
+      <div class="logo" aria-hidden="true">TD</div>
+      <div class="title">
+        <h1>My Todo List</h1>
+        <p>Things to Get Done — Manage Tasks Quickly!</p>
+      </div>
+    </header>
+
+    <section class="controls" aria-label="Add new task">
+      <div class="input">
+        <input id="newTask" type="text" placeholder="Add a new task " aria-label="New task">
+      </div>
+      <button class="btn" id="addBtn" aria-label="Add task">Add</button>
+    </section>
+
+    <section class="list" aria-live="polite">
+      <ul class="todos" id="todoList">
+        <!-- tasks get inserted here -->
+      </ul>
+        {% csrf_token %}
+      <div id="empty" class="empty" hidden>
+        No tasks yet — add your first one ✨
+      </div>
+    </section>
+
+    <footer class="note">
+      <div>Tip: click checkbox to mark complete</div>
+ 
+    </footer>
+  </main>
+
+  <script>
+   
+    
+    const newTaskInput = document.getElementById('newTask');
+    const addBtn = document.getElementById('addBtn');
+    const emptyEl = document.getElementById('empty');
+
+    let todos = JSON.parse(localStorage.getItem('soft_todos') || '[]');
+
+    function uid(){ 
+      return Date.now().toString(36) + Math.random().toString(36).slice(2,7); 
+      
+      }
+
+    function save(){ 
+      localStorage.setItem('soft_todos', JSON.stringify(todos)); 
+      
+      }
+
+
+
+
+
+
+
+   
+
+    addBtn.addEventListener('click', ()=> addTodo(newTaskInput.value));
+    newTaskInput.addEventListener('keydown', (e)=> { if(e.key === 'Enter') addTodo(newTaskInput.value); });
+
+    // Basic XSS-safe text insertion
+    function escapeHtml(s){
+      return String(s)
+        .replaceAll('&','&amp;')
+        .replaceAll('<','&lt;')
+        .replaceAll('>','&gt;')
+        .replaceAll('"','&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+   function removeTodo(id){
+        if(confirm('Are You Sure You Want To Delete?'))
+        {
+            $.ajax({
+                url: 'api/deleteTask/' + id ,  
+                type: 'DELETE',
+                headers: { "X-CSRFToken": csrftoken },
+                contentType: 'application/json',
+                data: {},
+                success: function(response) {
+                  
+                   getList();
+                  
+                },
+                error: function() {
+                    alert('Error');
+                }
+            });
+      }
+
+    }
+
+     function addTodo(text){
+      const t = text.trim();
+      
+
+        let now = new Date();
+
+        let date = now.getFullYear() + '-' +
+                   String(now.getMonth() + 1).padStart(2, '0') + '-' +
+                   String(now.getDate()).padStart(2, '0');
+
+        let time = String(now.getHours()).padStart(2, '0') + ':' +
+                   String(now.getMinutes()).padStart(2, '0') + ':' +
+                   String(now.getSeconds()).padStart(2, '0');
+
+      if(t)
+      {
+          $.ajax({
+            url: 'api/add/',  
+            type: 'POST',
+            headers: { "X-CSRFToken": csrftoken },
+            contentType: 'application/json',
+            data: JSON.stringify({
+                taskname: t,
+                date    : date,
+                time    : time,
+            }),
+            success: function(response) {
+              
+               newTaskInput.value = '';
+               newTaskInput.focus();
+               getList();
+      
+            },
+            error: function() {
+                alert('Error');
+            }
+         });
+      }
+      else
+      {
+        alert('Please Enter Text  ');
+      }
+
+        
+    }
+      
+    
+  
+     $(document).on('click', '.todo-checkbox', function() {
+       
+             let id     = $(this).data('id');           
+             let status = $(this).attr('data-checked');
+             status = (status === 'true');        // convert to boolean
+             status = !status; 
+
+            $.ajax({
+                url: 'api/changestat/' + id ,  
+                type: 'PATCH',
+                headers: { "X-CSRFToken": csrftoken },
+                contentType: 'application/json',
+                data: JSON.stringify({
+                    done: status ,    
+                }),
+                success: function(response) {
+                   $(this).attr('data-checked', status);
+                   getList();
+                  
+                },
+                error: function() {
+                    alert('Error');
+                }
+            });
+        
+      });
+
+      function getList()
+      {
+         let todoListEl = document.getElementById('todoList');
+         document.getElementById('todoList').innerHTML = '';
+        $.ajax({
+         url     : 'api/tasks/',
+         method   : 'GET',
+         dataType: 'json',
+         success:function(res) {
+               console.log(res);
+                res.forEach(function(item,index) {
+     
+                 const li = document.createElement('li');
+                 li.className = 'todo';
+                 li.dataset.id = item.id;
+
+                 li.innerHTML = `
+                                <div class="checkbox ${(item.done ? 'completed' : '')}  todo-checkbox " role="button" tabindex="0" aria-pressed="${item.done}" data-id=${item.id} data-checked=${item.done}>
+                                <span class="checkmark" aria-hidden="true"></span>
+                                </div>
+                                <div class="content">
+                                <div class="meta">
+                                    <p class="text" ${item.done ? 'style="text-decoration:line-through; color: #7e8f96;"' : ''}>
+                                    ${escapeHtml(item.taskname)}
+                                    </p>
+                                    <span class="sub">${item.date} ${item.time}</span>
+                                </div>
+                                <div class="actions">
+                                    <button class="small-btn del" title="Delete task" aria-label="Delete task">Delete</button>
+                                </div>
+                                </div>
+                            `;
+
+                 const checkbox = li.querySelector('.checkbox');
+                 const delBtn   = li.querySelector('.small-btn.del');
+
+                 //checkbox.addEventListener('click', ()=> toggleDone(item.id));
+                 //checkbox.addEventListener('keydown', (e)=> { if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleDone(item.id); } });
+
+                 delBtn.addEventListener('click', ()=> removeTodo(item.id));
+
+                 todoListEl.appendChild(li);
+               
+                });
+           },
+         error  :function() {
+            console.log('Error');
+           },
+
+        });
+      }
+
+
+
+
+      $(document).ready(function() {
+        getList();
+      })
+
+      function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let cookie of cookies) {
+                    cookie = cookie.trim();
+                    if (cookie.startsWith(name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+     }
+      const csrftoken = getCookie('csrftoken');
+
+  </script>
+</body>
+</html>
